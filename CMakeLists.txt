@@ -11,8 +11,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # The version number.
 set(ECO_VERSION_MAJOR 4)
-set(ECO_VERSION_MINOR 1)
-set(ECO_VERSION_PATCH 10)
+set(ECO_VERSION_MINOR 2)
+set(ECO_VERSION_PATCH 0)
 
 pkg_search_module(LUA54 lua-5.4)
 
