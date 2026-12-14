@@ -231,4 +231,38 @@ do
     end)
 end
 
+-- No reads are allowed after the response headers, even on a persistent connection.
+for _, code in ipairs({ 204, 304 }) do
+    local reads = { { 'HTTP/1.1 ' .. code .. ' No Body' } }
+    if code == 304 then
+        reads[#reads + 1] = { 'Content-Length: 6' }
+    end
+    reads[#reads + 1] = { '' }
+
+    with_http_client(make_socket_module(make_socket(reads)), function(http)
+        local resp, err = http.get('http://127.0.0.1/cache', {
+            headers = { connection = 'keep-alive' }
+        })
+        assert(resp, err)
+        assert(resp.code == code and resp.body == '')
+    end)
+end
+
+do
+    local sock = make_socket({ { 'HTTP/1.1 304 Not Modified' }, { '' } })
+    with_http_client(make_socket_module(sock), function(http)
+        local path = os.tmpname()
+        local f = assert(io.open(path, 'w'))
+        assert(f:write('cached'))
+        assert(f:close())
+
+        local resp, err = http.get('http://127.0.0.1/cache', { body_to_file = path })
+        local cached<close> = assert(io.open(path))
+        assert(os.remove(path))
+        assert(resp, err)
+        assert(resp.code == 304 and resp.body == nil)
+        assert(cached:read('a') == 'cached')
+    end)
+end
+
 print('http close-delimited/body_to_file client tests passed')

@@ -297,6 +297,14 @@ local function do_http_request(self, method, path, headers, body, opts)
         assert(type(body_to_file) == 'string' or type(body_to_file) == 'function')
     end
 
+    -- A 304 may describe the cached representation's length but has no body.
+    if code == 204 or code == 304 then
+        if not body_to_file then
+            resp.body = ''
+        end
+        return resp
+    end
+
     if type(body_to_file) == 'string' then
         local f, err = io.open(body_to_file, 'w')
         if not f then
