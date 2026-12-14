@@ -300,11 +300,15 @@ local waitgroup_methods = {}
 -- @tparam integer delta
 -- @raise If the counter would become negative.
 function waitgroup_methods:add(delta)
-   local counter = self.counter + delta
+    local counter = self.counter + delta
     if counter < 0 then
         error('negative waitgroup counter')
     end
     self.counter = counter
+
+    if counter == 0 and delta < 0 then
+        self.cond:broadcast()
+    end
 end
 
 --- Decrement the wait group counter by one.

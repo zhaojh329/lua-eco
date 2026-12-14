@@ -263,6 +263,22 @@ test.run_case_sync('waitgroup semantics', function()
     end)
 end)
 
+test.run_case_sync('waitgroup negative add wakes all waiters at zero', function()
+    local wg = sync.waitgroup()
+    wg:add(3)
+
+    for _ = 1, 2 do
+        eco.run(function()
+            assert(wg:wait(0.2))
+            assert(wg.counter == 0)
+        end)
+    end
+
+    wg:add(-1)
+    eco.sleep(0.01)
+    wg:add(-2)
+end)
+
 test.run_case_sync('waitgroup timeout', function()
     local wg = sync.waitgroup()
     wg:add(1)
