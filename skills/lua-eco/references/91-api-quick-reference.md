@@ -200,6 +200,10 @@ Do not edit by hand. Run `scripts/update-api-reference.sh`.
 - `CONNACK_REFUSED_PROTOCOL_VERSION` - CONNACK_REFUSED_PROTOCOL_VERSION [Fields]. CONNACK return code: unacceptable protocol version. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#CONNACK_REFUSED_PROTOCOL_VERSION
 - `CONNACK_REFUSED_SERVER_UNAVAILABLE` - CONNACK_REFUSED_SERVER_UNAVAILABLE [Fields]. CONNACK return code: server unavailable. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#CONNACK_REFUSED_SERVER_UNAVAILABLE
 - `new` - new ([opts]) [Functions]. Create a new MQTT client. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#new
+  - `host` accepts a DNS name or IP address. Lookup order is `host`, legacy `ipaddr`, then `127.0.0.1`.
+  - DNS uses A records by default or AAAA with `ipv6 = true`.
+  - `port` defaults to 1883 or 8883 with `ssl = true`.
+  - TLS uses `server_name` or the broker host for certificate verification. It strips a trailing DNS dot and sends DNS names as SNI.
 - `QOS0` - QOS0 [Fields]. QoS 0: at most once. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#QOS0
 - `QOS1` - QOS1 [Fields]. QoS 1: at least once. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#QOS1
 - `QOS2` - QOS2 [Fields]. QoS 2: exactly once. Docs: https://zhaojh329.github.io/lua-eco/modules/eco.mqtt.html#QOS2

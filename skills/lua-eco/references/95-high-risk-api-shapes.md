@@ -105,6 +105,13 @@ Primary evidence:
 - `examples/mqtt.lua`
 - `tests/mqtt-test.lua`
 
+Connection options for `mqtt.new(opts)` and `client:set(name, value)`
+
+- Use `host` for new code. Both `host` and `ipaddr` require a non-empty name or IP address. The client uses `host`, then the legacy `ipaddr` alias, then `127.0.0.1`.
+- `ipv6 = true` selects AAAA records for DNS names. Literal IPv4 and IPv6 addresses bypass DNS.
+- With `ssl = true`, `server_name` (non-empty string) overrides the TLS identity without changing the TCP destination. It defaults to the original broker host. TLS removes a trailing DNS dot before verification and SNI.
+- Use `ca` for a CA file and `cert` and `key` for client authentication. Certificate verification is enabled by default.
+
 Client creation and run loop:
 - `local client = mqtt.new([opts])`
 - `client:run()` handles the network loop until disconnect or error

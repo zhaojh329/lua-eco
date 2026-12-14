@@ -22,6 +22,8 @@ Check generated code and reviews against this list.
 - Using `resp.status_code`, `resp.statusCode`, `resp.ok`, or `response.text()` with `eco.http.client` instead of `resp.code`, `resp.status`, `resp.headers`, and optional `resp.body`.
 - Treating `websocket.recv_frame()` as a single message object instead of unpacking `data, typ, err`.
 - Assuming `sys.exec()` directly returns stdout/stderr or a bare numeric exit code instead of a process handle.
+- Passing a broker URI or `host:port` in MQTT's `host` field. Supply `port` separately and use `ssl = true` for TLS.
+- Disabling MQTT certificate checks when connecting by IP to a broker with a DNS certificate. Set `server_name` to the certificate's DNS name instead.
 - Inventing MQTT event names or payload shapes from other client libraries instead of using lua-eco examples and documented handler signatures.
 
 ## Reliability

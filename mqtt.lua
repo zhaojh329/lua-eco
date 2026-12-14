@@ -89,8 +89,11 @@ end
 local function check_option(name, value)
     assert(type(name) == 'string')
 
-    if name == 'ipaddr' then
-        assert(value == nil or type(value) == 'string', 'expecting ipaddr to be a string')
+    if name == 'host' or name == 'ipaddr' or name == 'server_name' then
+        assert(value == nil or (type(value) == 'string' and value ~= '' and value ~= '.'),
+               'expecting ' .. name .. ' to be a non-empty host name or IP address')
+    elseif name == 'ipv6' then
+        assert(value == nil or type(value) == 'boolean', 'expecting ipv6 to be a boolean')
     elseif name == 'port' then
         assert(value == nil or math.type(value) == 'integer', 'expecting port to be an integer')
     elseif name == 'ssl' then
@@ -637,17 +640,54 @@ local function handle_packet(self)
     return handler(self, flags, data)
 end
 
-local function mqtt_connect(self)
-    local opts = self.opts
-    local ipaddr = opts.ipaddr or '127.0.0.1'
-    local sock, err
+local function connect_broker(opts)
+    local host = opts.host or opts.ipaddr or '127.0.0.1'
+    local port = opts.port or (opts.ssl and 8883 or 1883)
+    local connect = socket.connect_tcp
+    local options = opts
 
     if opts.ssl then
-        local ssl = require 'eco.ssl'
-        sock, err = ssl.connect(ipaddr, opts.port or 8883, opts)
-    else
-        sock, err = socket.connect_tcp(ipaddr, opts.port or 1883, opts)
+        connect = require('eco.ssl').connect
+        options = {}
+        for name, value in pairs(opts) do
+            options[name] = value
+        end
+        -- Keep an absolute DNS name for lookup, but omit the root dot in TLS.
+        options.server_name = (opts.server_name or host):gsub('%.$', '')
     end
+
+    if socket.is_ip_address(host) then
+        return connect(host, port, options)
+    end
+
+    local dns = require 'eco.dns'
+    local qtype = opts.ipv6 and dns.TYPE_AAAA or dns.TYPE_A
+    local answers, err = dns.query(host, {
+        type = qtype,
+        mark = opts.mark,
+        device = opts.device
+    })
+    if not answers then
+        return nil, 'resolve ' .. host .. ': ' .. err
+    end
+
+    local sock
+
+    for _, answer in ipairs(answers) do
+        if answer.type == qtype then
+            sock, err = connect(answer.address, port, options)
+            if sock then
+                return sock
+            end
+        end
+    end
+
+    return nil, err or ('no address for ' .. host)
+end
+
+local function mqtt_connect(self)
+    local opts = self.opts
+    local sock, err = connect_broker(opts)
     if not sock then
         return false, 'network: ' .. err
     end
@@ -1017,9 +1057,12 @@ local metatable = {
 
 --- Create a new MQTT client.
 -- @tparam[opt] table opts Options table.
--- @tparam[opt='127.0.0.1'] string opts.ipaddr Broker address.
+-- @tparam[opt='127.0.0.1'] string opts.host Broker DNS name or IP address. Takes precedence over `ipaddr`.
+-- @tparam[opt] string opts.ipaddr Legacy alias for `host`.
+-- @tparam[opt=false] boolean opts.ipv6 Resolve broker names using AAAA instead of A records.
 -- @tparam[opt] int opts.port Broker port. (Default `1883` (plain) or `8883` (TLS) depending on `ssl`)
 -- @tparam[opt=false] boolean opts.ssl Enable MQTT over TLS.
+-- @tparam[opt] string opts.server_name TLS server identity to verify (defaults to the broker host). DNS names are also sent as SNI. TLS omits the trailing dot of an absolute DNS name.
 -- @tparam[opt] string opts.ca CA certificate path for TLS.
 -- @tparam[opt] string opts.cert Client certificate path for TLS.
 -- @tparam[opt] string opts.key Client private key path for TLS.

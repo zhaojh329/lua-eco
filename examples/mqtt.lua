@@ -47,7 +47,7 @@ local function on_error(err)
 end
 
 local client = mqtt.new({
-    ipaddr = '127.0.0.1',
+    host = '127.0.0.1',
     clean_session = true
 })
 

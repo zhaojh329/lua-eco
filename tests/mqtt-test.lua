@@ -45,6 +45,8 @@ end
 local function with_mqtt_socket(socket_module, fn)
     local names = {
         'eco.mqtt',
+        'eco.dns',
+        'eco.ssl',
         'eco.socket'
     }
     local saved = {}
@@ -57,6 +59,7 @@ local function with_mqtt_socket(socket_module, fn)
         end
     end
 
+    socket_module.is_ip_address = require('eco.socket').is_ip_address
     package.loaded['eco.socket'] = socket_module
     package.loaded['eco.mqtt'] = nil
 
@@ -93,9 +96,13 @@ test.run_case_sync('mqtt new and set validations', function()
         mqtt.new(1)
     end, 'expecting opts to be a table')
 
-    test.expect_error_contains(function()
-        mqtt.new({ ipaddr = 1 })
-    end, 'expecting ipaddr to be a string')
+    for _, name in ipairs({ 'host', 'ipaddr', 'server_name' }) do
+        for _, value in ipairs({ 1, false, '', '.' }) do
+            test.expect_error_contains(function()
+                mqtt.new({ [name] = value })
+            end, 'expecting ' .. name .. ' to be a non-empty host name or IP address')
+        end
+    end
 
     test.expect_error_contains(function()
         mqtt.new({ port = 1.2 })
@@ -312,6 +319,77 @@ test.run_case_sync('mqtt pending queue sequence semantics', function()
     assert(c.wait_for_puback[c.mid] == nil)
 
     assert(#sent >= 5, 'expected sends for qos publishes and sub/unsub')
+end)
+
+test.run_case_sync('mqtt broker address and TLS identity', function()
+    local attempts, expected_name
+    local function connect_tcp(address, port)
+        assert(port == 1883 and not expected_name)
+        attempts[#attempts + 1] = address
+        return nil, 'connection refused'
+    end
+
+    with_mqtt_socket({ connect_tcp = connect_tcp }, function(fake_mqtt)
+        local dns = { TYPE_A = 1, TYPE_AAAA = 28 }
+        package.loaded['eco.ssl'] = {
+            connect = function(address, port, options)
+                assert(port == 8883 and options.ca == 'ca.pem')
+                assert(expected_name and options.server_name == expected_name)
+                attempts[#attempts + 1] = address
+                return nil, 'connection refused'
+            end
+        }
+        package.loaded['eco.dns'] = dns
+        function dns.query(host, options)
+            assert(host == 'broker.example.')
+            assert(options.type == dns.TYPE_A)
+            return {
+                { type = dns.TYPE_AAAA, address = '2001:db8::1' },
+                { type = dns.TYPE_A, address = '192.0.2.1' },
+                { type = dns.TYPE_A, address = '192.0.2.2' }
+            }
+        end
+
+        local opts = { host = 'broker.example.', ipaddr = '192.0.2.3', ssl = true, ca = 'ca.pem' }
+        local client = fake_mqtt.new(opts)
+        local function check(addresses, server_name, reason)
+            expected_name = server_name
+            local received
+            attempts = {}
+            client:on('error', function(err) received = err end)
+            client:run()
+            assert(table.concat(attempts, ',') == addresses)
+            assert(received == 'network: ' .. (reason or 'connection refused'), received)
+        end
+
+        check('192.0.2.1,192.0.2.2', 'broker.example')
+        assert(opts.server_name == nil and opts.host == 'broker.example.')
+        client:set('host', nil)
+        check('192.0.2.3', '192.0.2.3')
+        client:set('host', '2001:db8::2')
+        check('2001:db8::2', '2001:db8::2')
+        client:set('server_name', 'override.example.')
+        check('2001:db8::2', 'override.example')
+        assert(opts.server_name == 'override.example.')
+
+        client:set('host', 'broker.example.')
+        client:set('ssl', false)
+        check('192.0.2.1,192.0.2.2')
+        client:set('ipv6', true)
+        function dns.query(host, options)
+            assert(host == 'broker.example.' and options.type == dns.TYPE_AAAA)
+            return {
+                { type = dns.TYPE_A, address = '192.0.2.1' },
+                { type = dns.TYPE_AAAA, address = '2001:db8::1' }
+            }
+        end
+        check('2001:db8::1')
+
+        dns.query = function() return nil, 'timeout' end
+        check('', nil, 'resolve broker.example.: timeout')
+        dns.query = function() return {} end
+        check('', nil, 'no address for broker.example.')
+    end)
 end)
 
 local connect_failure_error

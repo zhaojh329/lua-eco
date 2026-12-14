@@ -30,7 +30,8 @@ Use these patterns after selecting the capability family. Verify exact signature
 - HTTP client: prefer `eco.http.client.get/post/request`; use `local resp, err = ...`; validate status with `resp.code`; use `resp.status`, `resp.headers`, and optional `resp.body`.
 - HTTP server: use `eco.http.server.listen`; handler receives `(con, req)`; read or discard request bodies.
 - WebSocket: use `eco.websocket.connect` or `upgrade`; unpack frames as `data, typ, err`; handle `text`, `binary`, `ping`, `pong`, `close`, and fragmented frames.
-- MQTT: use `eco.mqtt.new`; register handlers with `client:on`; follow repo example signatures such as `conack(ack, client)` and `publish(msg, client)`; drive reconnect behavior around `client:run()`.
+- For MQTT, register handlers with `client:on` using signatures such as `conack(ack, client)` and `publish(msg, client)`. Drive reconnects around `client:run()`.
+- For a TLS broker, use `mqtt.new({ host = 'mqtt.example.com', ssl = true })`. To reach the same broker at a fixed IP, use `mqtt.new({ host = '192.0.2.1', ssl = true, server_name = 'mqtt.example.com' })`.
 
 ## Files, Processes, Timers
 - Files: use `eco.file.open/readfile/writefile/inotify`; close handles with explicit cleanup or Lua 5.4 `<close>`.

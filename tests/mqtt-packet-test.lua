@@ -39,6 +39,7 @@ local function with_mqtt_socket(socket_module, fn)
         end
     end
 
+    socket_module.is_ip_address = require('eco.socket').is_ip_address
     package.loaded['eco.socket'] = socket_module
     package.loaded['eco.time'] = {
         timer = function()

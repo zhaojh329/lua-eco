@@ -119,6 +119,11 @@ Prompt scope:
 - Expected capability/API family: `mqtt.new`, `client:on`, `client:run`; handler shapes must follow repo examples such as `publish(msg, client)` and `error(err)`.
 - Common misroute: inventing event names like `message`, `connect`, or `disconnect` without evidence; using foreign callback payload shapes.
 
+### Case A22: MQTT over TLS at a Fixed IP
+- Prompt: Connect to an MQTT broker at 192.0.2.1 whose certificate covers mqtt.example.com. Verify the certificate and send the correct SNI.
+- Expected capability/API family: `mqtt.new({ host = '192.0.2.1', ssl = true, server_name = 'mqtt.example.com' })` followed by handler registration and `client:run()`.
+- Common misroute: using `insecure = true`, passing `servername` or `sni`, or replacing the fixed IP with the DNS name.
+
 ## B. Code Review
 
 ### Case B1: Blocking Misuse Review
