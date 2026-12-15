@@ -5,6 +5,16 @@
 --   -keyout /tmp/eco-validation.key -out /tmp/eco-validation.crt \
 --   -subj /CN=wrong.example -addext 'subjectAltName=DNS:server.example,IP:127.0.0.1'
 -- eco ssl-validation-test.lua /tmp/eco-validation.crt /tmp/eco-validation.key
+--
+-- To also test the C default CA lookup, build tests/ssl-ca-glob.c and run from tests/:
+-- ECO_TEST_CA_FILE=/tmp/eco-validation.crt LUA_CPATH='../build/?.so;;' \
+--   eco ssl-validation-test.lua /tmp/eco-validation.crt /tmp/eco-validation.key
+
+local test_ca = os.getenv('ECO_TEST_CA_FILE')
+if test_ca then
+    assert(test_ca == arg[1], 'ECO_TEST_CA_FILE must point to the test server certificate')
+    package.loaded['eco.internal.ssl'] = require 'ssl_ca_glob'
+end
 
 local ssl = require 'eco.ssl'
 local test = require 'test'
@@ -54,10 +64,33 @@ check_connection('insecure IP mismatch', {
     ca = cert, server_name = '127.0.0.2', insecure = true
 }, true)
 check_connection('identity check omitted', { ca = cert }, true)
-check_connection('untrusted certificate', { server_name = 'server.example' }, false)
-check_connection('insecure untrusted certificate', {
+check_connection('insecure client skips default CAs', {
     server_name = 'server.example', insecure = true
 }, true)
+
+if test_ca then
+    local ctx<close> = ssl.context()
+    local other_ca = (arg[0]:match('^(.*/)') or '') .. 'cert.pem'
+    assert(ctx:load_ca_cert_file(other_ca), 'unrelated CA fixture must be readable')
+    ctx:require_validation(true)
+    check_connection('explicit CA excludes default CA', {
+        ca = other_ca, server_name = 'server.example'
+    }, false)
+    check_connection('supplied context keeps its own CA', { ctx = ctx, ca = cert }, false)
+    local server<close> = assert(ssl.listen('127.0.0.1', 0, { ca = cert, cert = cert, key = key }))
+    assert(ssl.default_ca_lookups() == 0, 'unexpected default CA lookup')
+
+    check_connection('default CA trusts server', { server_name = 'server.example' }, true)
+    assert(ssl.default_ca_lookups() == 1, 'only the verifying client should load default CAs')
+
+    local defaults<close> = ssl.context()
+    assert(defaults:load_default_ca_cert())
+    defaults:require_validation(true)
+    check_connection('explicit system trust', { ctx = defaults, server_name = 'server.example' }, true)
+    assert(ssl.default_ca_lookups() == 2, 'reusing a context must not reload default CAs')
+else
+    check_connection('untrusted certificate', { server_name = 'server.example' }, false)
+end
 
 do
     local ctx<close> = ssl.context()

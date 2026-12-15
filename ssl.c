@@ -246,17 +246,28 @@ static int lua_ssl_set_require_validation(lua_State *L)
     return 0;
 }
 
-static void load_default_ca_cert(struct ssl_context *ctx)
+static int lua_ssl_load_default_ca_cert(lua_State *L)
 {
-	glob_t gl;
-	size_t i;
+    struct eco_ssl_context *ctx = luaL_checkudata(L, 1, ECO_SSL_CTX_MT);
+    glob_t gl = {0};
+    bool loaded = false;
+    size_t i;
 
-	glob("/etc/ssl/certs/*.crt", 0, NULL, &gl);
+    if (!ctx->ctx || ctx->closing) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
 
-	for (i = 0; i < gl.gl_pathc; i++)
-		ssl_load_ca_cert_file(ctx, gl.gl_pathv[i]);
+    if (glob("/etc/ssl/certs/*.crt", 0, NULL, &gl) == 0) {
+        for (i = 0; i < gl.gl_pathc; i++) {
+            if (ssl_load_ca_cert_file(ctx->ctx, gl.gl_pathv[i]) == 0)
+                loaded = true;
+        }
+    }
+    globfree(&gl);
 
-	globfree(&gl);
+    lua_pushboolean(L, loaded);
+    return 1;
 }
 
 static int lua_ssl_context_new(lua_State *L)
@@ -276,14 +287,13 @@ static int lua_ssl_context_new(lua_State *L)
     ctx->closing = false;
     ctx->refs = 0;
 
-    load_default_ca_cert(ctx->ctx);
-
     return 1;
 }
 
 static const struct luaL_Reg ssl_ctx_methods[] =  {
     {"new", lua_ssl_session_new},
     {"free", lua_ssl_context_free},
+    {"load_default_ca_cert", lua_ssl_load_default_ca_cert},
     {"load_ca_cert_file", lua_ssl_load_ca_cert_file},
     {"load_cert_file", lua_ssl_load_cert_file},
     {"load_key_file", lua_ssl_load_key_file},

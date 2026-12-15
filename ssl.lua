@@ -36,13 +36,19 @@ local function make_tcp_options(options)
     return opts
 end
 
-local function set_ssl_opt(ctx, options)
+local function set_ssl_opt(ctx, options, is_server)
     local ca = options.ca
     local cert = options.cert
     local key = options.key
 
-    if ca and not ctx:load_ca_cert_file(ca) then
-        return nil, 'load ca file fail'
+    if ca then
+        if not ctx:load_ca_cert_file(ca) then
+            return nil, 'load ca file fail'
+        end
+    elseif not is_server and not options.insecure then
+        if not ctx:load_default_ca_cert() then
+            return nil, 'load default ca fail'
+        end
     end
 
     if cert and not ctx:load_cert_file(cert) then
@@ -331,7 +337,7 @@ local srv_metatable = {
 --
 -- `options` fields used by TLS:
 --
--- - `ca`: Path to CA certificate file.
+-- - `ca`: Optional CA file for client certificates. System CAs are not loaded.
 -- - `cert`: Path to server certificate file.
 -- - `key`: Path to server private key file.
 -- - `insecure`: When true, disables/relaxes peer verification (backend dependent).
@@ -357,7 +363,7 @@ function M.listen(ipaddr, port, options)
 
     local ctx = ssl.context(true)
 
-    local ok, err = set_ssl_opt(ctx, options)
+    local ok, err = set_ssl_opt(ctx, options, true)
     if not ok then
         sock:close()
         ctx:free()
@@ -378,7 +384,8 @@ end
 --
 -- `options` fields used by TLS:
 --
--- - `ca`: Path to CA certificate file.
+-- - `ca`: CA file to use instead of system CAs. If omitted, verified connections
+--   use system CAs.
 -- - `cert`: Path to client certificate file (optional, for mTLS).
 -- - `key`: Path to client private key file (optional, for mTLS).
 -- - `insecure`: When true, disables/relaxes peer verification (backend dependent).
@@ -389,7 +396,10 @@ end
 -- Other fields are passed to @{eco.socket.connect_tcp}.
 --
 -- If `options.ctx` is provided, it is reused and will NOT be freed when the
--- returned client is closed. The caller must configure its verification mode
+-- returned client is closed. The `ca`, `cert` and `key` options are ignored.
+-- A new `ssl.context()` starts with no CAs. Call `ctx:load_default_ca_cert()`
+-- to load system CAs or `ctx:load_ca_cert_file(path)` to load a specific file.
+-- The caller must configure its verification mode
 -- with `ctx:require_validation(not insecure)` before creating any sessions.
 -- This function does not change a supplied context's verification mode;
 -- `insecure` cannot override a backend handshake failure in that mode.
@@ -416,14 +426,15 @@ function M.connect(ipaddr, port, options)
 
     if not ctx then
         ctx = ssl.context()
-        ctx:require_validation(not options.insecure)
-
-        local ok, err = set_ssl_opt(ctx, options or {})
+        local ok, err = set_ssl_opt(ctx, options, false)
         if not ok then
             sock:close()
             ctx:free()
             return nil, err
         end
+
+        -- Loading a CA can change the backend's verification mode.
+        ctx:require_validation(not options.insecure)
     else
         keep_ctx = true
     end
