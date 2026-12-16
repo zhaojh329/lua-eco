@@ -453,7 +453,7 @@ local function handle_publish(self, flags, data)
             -- check if this is a duplicate
             local w = self.wait_for_pubrel[mid]
             if w then
-                return true
+                return send_pkt(self, w.pkt)
             else
                 local pkt = mqtt_packet(PKT_PUBREC, 0x00):add_u16(mid)
                 self.wait_for_pubrel[mid] = { pkt = pkt }
@@ -494,7 +494,7 @@ local function handle_pubrec(self, flags, data)
 
     -- check if this is a duplicate
     if self.wait_for_pubcomp[mid] then
-        return true
+        return send_pkt(self, self.wait_for_pubcomp[mid].pkt)
     end
 
     local w = self.wait_for_pubrec[mid]

@@ -134,6 +134,36 @@ end
 
 local CONNACK_OK = packet(2, 0x00, string.char(0x00, 0x00))
 
+-- Repeated QoS 2 packets require another acknowledgement, not another delivery.
+do
+    local mid = u16(1)
+    local data = u16(1) .. 't' .. mid .. 'payload'
+    local pubrec = packet(5, 0, mid)
+    local pubrel = packet(6, 2, mid)
+    local pubcomp = packet(7, 0, mid)
+
+    local sock = make_socket(CONNACK_OK .. packet(3, 0x04, data) .. packet(3, 0x0c, data) .. pubrel)
+    with_mqtt(sock, function(mqtt)
+        local client = mqtt.new()
+        local deliveries = 0
+        client:on('publish', function() deliveries = deliveries + 1 end)
+        client:run()
+        assert(deliveries == 1)
+        assert(table.concat(sock.sent, '', 2) == pubrec .. pubrec .. pubcomp)
+    end)
+
+    sock = make_socket(CONNACK_OK .. pubrec .. pubrec .. pubcomp)
+    with_mqtt(sock, function(mqtt)
+        local client = mqtt.new()
+        client:on('conack', function()
+            assert(client:publish('t', 'payload', mqtt.QOS2))
+        end)
+        client:run()
+        assert(table.concat(sock.sent, '', 3) == pubrel .. pubrel)
+        assert(not client.wait_for_pubcomp[1])
+    end)
+end
+
 local function run_input(input)
     local sock = make_socket(input)
     local errors = {}
