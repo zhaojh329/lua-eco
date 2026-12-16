@@ -248,6 +248,30 @@ for _, reads in ipairs({
     end)
 end
 
+-- Only the final response contributes headers and body data.
+do
+    local sock = make_socket({
+        { 'HTTP/1.1 100 Continue' }, { '' },
+        { 'HTTP/1.1 103 Early Hints' }, { 'Link: </style.css>' }, { '' },
+        { 'HTTP/1.1 200 OK' }, { 'Content-Length: 2' }, { '' }, { 'ok' },
+        { false, 'closed' }
+    })
+    with_http_client(make_socket_module(sock), function(http)
+        local resp, err = http.get('http://127.0.0.1/hints')
+        assert(resp, err)
+        assert(resp.code == 200 and resp.status == 'OK' and resp.body == 'ok')
+        assert(resp.headers['content-length'] == '2' and resp.headers.link == nil)
+    end)
+end
+
+do
+    local sock = make_socket({ { 'HTTP/1.1 103 Early Hints' }, { '' }, { false, 'closed' } })
+    with_http_client(make_socket_module(sock), function(http)
+        local resp, err = http.get('http://127.0.0.1/hints')
+        assert(resp == nil and err == 'closed')
+    end)
+end
+
 -- No reads are allowed after the response headers, even on a persistent connection.
 for _, code in ipairs({ 204, 304 }) do
     local reads = { { 'HTTP/1.1 ' .. code .. ' No Body' } }
@@ -266,7 +290,10 @@ for _, code in ipairs({ 204, 304 }) do
 end
 
 do
-    local sock = make_socket({ { 'HTTP/1.1 304 Not Modified' }, { '' } })
+    local sock = make_socket({
+        { 'HTTP/1.1 103 Early Hints' }, { '' },
+        { 'HTTP/1.1 304 Not Modified' }, { '' }
+    })
     with_http_client(make_socket_module(sock), function(http)
         local path = os.tmpname()
         local f = assert(io.open(path, 'w'))

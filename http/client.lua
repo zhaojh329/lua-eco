@@ -280,15 +280,19 @@ local function do_http_request(self, method, path, headers, body, opts)
         return nil, err
     end
 
-    local code, status = recv_status_line(sock, timeout)
-    if not code then
-        return nil, status
-    end
+    -- Skip interim responses. A 101 switches protocols on this socket.
+    local code, status
+    repeat
+        code, status = recv_status_line(sock, timeout)
+        if not code then
+            return nil, status
+        end
 
-    headers, err = recv_http_headers(sock, timeout)
-    if not headers then
-        return nil, err
-    end
+        headers, err = recv_http_headers(sock, timeout)
+        if not headers then
+            return nil, err
+        end
+    until code == 101 or code < 100 or code >= 200
 
     local resp = {
         code = code,
