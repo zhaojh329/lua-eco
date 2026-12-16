@@ -1,15 +1,64 @@
 #!/usr/bin/env eco
 
-local eco = require 'eco'
 local file = require 'eco.file'
 local socket = require 'eco.socket'
 local sys = require 'eco.sys'
 local test = require 'test'
-local websocket = require 'eco.websocket'
 
 local path = string.format('/tmp/eco-http-unix-test-%d.sock', sys.getpid())
 if file.access(path) then
     os.remove(path)
+end
+
+local function request(lines, expected_status)
+    local client = assert(socket.connect_unix(path))
+    local data = table.concat(lines, '\r\n') .. '\r\n\r\n'
+    local written, err = client:send(data, 1.0)
+    assert(written == #data, err)
+
+    local status = assert(client:read('l', 1.0))
+    assert(status:match('^HTTP/1%.1 (%d%d%d) ') == expected_status, status)
+
+    local headers = {}
+    while true do
+        local line = assert(client:read('l', 1.0))
+        if line == '' then break end
+
+        local name, value = line:match('^([^:]+):%s*(.*)$')
+        assert(name, line)
+        headers[name:lower()] = value
+    end
+    return client, headers
+end
+
+local function check_responses()
+    test.wait_until('unix HTTP socket', function()
+        return file.access(path)
+    end, 1.0, 0.01)
+
+    local client, headers = request({
+        'GET /hello HTTP/1.1',
+        'Host: localhost',
+        'Connection: close'
+    }, '200')
+    assert(headers['content-length'] == '5')
+    assert(client:readfull(5, 1.0) == 'hello')
+    client:close()
+
+    client, headers = request({
+        'GET /ws HTTP/1.1',
+        'Host: localhost',
+        'Connection: Upgrade',
+        'Upgrade: websocket',
+        'Sec-WebSocket-Version: 13',
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='
+    }, '101')
+    assert(headers.upgrade:lower() == 'websocket')
+    assert(headers.connection:lower() == 'upgrade')
+    assert(headers['sec-websocket-accept'] == 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=')
+    -- Final, unmasked text frame with a five-byte payload.
+    assert(client:readfull(7, 1.0) == '\x81\x05hello')
+    client:close()
 end
 
 test.run_case_async('http server on unix socket', function()
@@ -37,54 +86,19 @@ test.run_case_async('http server on unix socket', function()
     end)
     assert(pid, err)
 
-    for _ = 1, 100 do
-        if file.access(path) then
-            break
-        end
-        eco.sleep(0.01)
-    end
-    assert(file.access(path), 'unix HTTP socket was not created')
-
-    local client, connect_err = socket.connect_unix(path)
-    assert(client, connect_err)
-
-    local request = table.concat({
-        'GET /hello HTTP/1.1',
-        'Host: localhost',
-        'Connection: close',
-        '',
-        ''
-    }, '\r\n')
-    local written, write_err = client:send(request, 1.0)
-    assert(written == #request, write_err)
-
-    local response, read_err = client:read(4096, 1.0)
-    assert(response, read_err)
-    assert(response:find('HTTP/1.1 200', 1, true))
-    assert(response:find('\r\n\r\nhello', 1, true))
-    client:close()
-
-    local ws, websocket_err = websocket.connect_unix(path, '/ws', {
-        timeout = 1.0
-    })
-    assert(ws, websocket_err)
-    local frame, frame_type, frame_err = ws:recv_frame(1.0)
-    assert(frame == 'hello' and frame_type == 'text', frame_err)
-    ws:send_close(1000, 'done')
-
+    local ok, check_err = pcall(check_responses)
     local kill_ok, kill_err = sys.kill(pid, sys.SIGKILL)
-    assert(kill_ok, kill_err)
-    for _ = 1, 100 do
-        local waited_pid = sys.waitpid(pid)
-        if waited_pid == pid then
-            break
-        end
-        eco.sleep(0.01)
+    if file.access(path) then
+        os.remove(path)
     end
+    if kill_ok then
+        test.wait_until('unix HTTP server exit', function()
+            -- The scheduler may already have reaped the child.
+            return sys.waitpid(pid) ~= 0
+        end, 1.0, 0.01)
+    end
+    assert(ok, check_err)
+    assert(kill_ok, kill_err)
 end)
-
-if file.access(path) then
-    os.remove(path)
-end
 
 print('http unix tests passed')
