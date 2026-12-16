@@ -21,6 +21,7 @@ local test = require 'test'
 
 local cert = assert(arg[1], 'certificate path required')
 local key = assert(arg[2], 'private key path required')
+local other_ca = (arg[0]:match('^(.*/)') or '') .. 'cert.pem'
 
 local function check_connection(name, options, expected)
     test.run_case_async(name, function()
@@ -68,16 +69,49 @@ check_connection('insecure client skips default CAs', {
     server_name = 'server.example', insecure = true
 }, true)
 
+local function check_listener(name, ca, insecure, expected)
+    test.run_case_async(name, function()
+        local server<close> = assert(ssl.listen('127.0.0.1', 0, {
+            cert = cert, key = key, ca = ca, insecure = insecure
+        }))
+        local addr = assert(server.sock:getsockname())
+
+        eco.run(function()
+            local client<close>, err = ssl.connect('127.0.0.1', addr.port, {
+                ca = cert, server_name = 'server.example', cert = cert, key = key
+            })
+            if expected then
+                assert(client, err)
+                assert(client:readfull(4, 2.0) == 'pong')
+            elseif client then
+                -- TLS 1.3 clients can finish their handshake before the server
+                -- has verified the client certificate. Wait for its decision.
+                client:read(1, 2.0)
+            end
+        end)
+
+        local peer<close>, err = server:accept()
+        if expected then
+            assert(peer, err)
+            assert(peer:send('pong', 2.0))
+        else
+            assert(peer == nil and type(err) == 'string', 'untrusted client certificate accepted')
+        end
+    end)
+end
+
+check_listener('trusted client certificate', cert, nil, true)
+check_listener('untrusted client certificate', other_ca, nil, false)
+check_listener('insecure listener skips client verification', other_ca, true, true)
+
 if test_ca then
     local ctx<close> = ssl.context()
-    local other_ca = (arg[0]:match('^(.*/)') or '') .. 'cert.pem'
     assert(ctx:load_ca_cert_file(other_ca), 'unrelated CA fixture must be readable')
     ctx:require_validation(true)
     check_connection('explicit CA excludes default CA', {
         ca = other_ca, server_name = 'server.example'
     }, false)
     check_connection('supplied context keeps its own CA', { ctx = ctx, ca = cert }, false)
-    local server<close> = assert(ssl.listen('127.0.0.1', 0, { ca = cert, cert = cert, key = key }))
     assert(ssl.default_ca_lookups() == 0, 'unexpected default CA lookup')
 
     check_connection('default CA trusts server', { server_name = 'server.example' }, true)

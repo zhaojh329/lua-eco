@@ -59,6 +59,11 @@ local function set_ssl_opt(ctx, options, is_server)
         return nil, 'load key file fail'
     end
 
+    -- Loading a CA can change the backend's verification mode.
+    if not is_server or ca then
+        ctx:require_validation(not options.insecure)
+    end
+
     return true
 end
 
@@ -337,7 +342,8 @@ local srv_metatable = {
 --
 -- `options` fields used by TLS:
 --
--- - `ca`: Optional CA file for client certificates. System CAs are not loaded.
+-- - `ca`: Request client certificates and verify them against this CA file
+--   unless `insecure` is true. System CAs are not loaded.
 -- - `cert`: Path to server certificate file.
 -- - `key`: Path to server private key file.
 -- - `insecure`: When true, disables/relaxes peer verification (backend dependent).
@@ -432,9 +438,6 @@ function M.connect(ipaddr, port, options)
             ctx:free()
             return nil, err
         end
-
-        -- Loading a CA can change the backend's verification mode.
-        ctx:require_validation(not options.insecure)
     else
         keep_ctx = true
     end
