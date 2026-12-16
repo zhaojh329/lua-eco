@@ -59,7 +59,6 @@ local function set_ssl_opt(ctx, options, is_server)
         return nil, 'load key file fail'
     end
 
-    -- Loading a CA can change the backend's verification mode.
     if not is_server or ca then
         ctx:require_validation(not options.insecure)
     end

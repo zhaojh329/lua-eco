@@ -27,8 +27,7 @@ local function check_connection(name, options, expected)
     test.run_case_async(name, function()
         local server<close> = assert(ssl.listen('127.0.0.1', 0, {
             cert = cert,
-            key = key,
-            insecure = true
+            key = key
         }))
         local addr = assert(server.sock:getsockname())
 
