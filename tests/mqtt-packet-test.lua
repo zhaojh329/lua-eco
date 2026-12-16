@@ -219,6 +219,26 @@ do
 end
 
 do
+    local sock = make_socket('')
+    function sock:send()
+        return nil, 'broken pipe'
+    end
+
+    with_mqtt(sock, function(mqtt)
+        local client = mqtt.new()
+        local errors = 0
+        client:on('error', function(err)
+            assert(err == 'network: broken pipe')
+            assert(sock.closed and client.sock == nil)
+            assert(client.wait_conack.cancelled)
+            errors = errors + 1
+        end)
+        client:run()
+        assert(errors == 1)
+    end)
+end
+
+do
     local mid = 1
     local sock = make_socket(CONNACK_OK .. packet(9, 0x00, u16(mid) .. string.char(0x01)))
     local got_suback = false

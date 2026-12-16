@@ -749,7 +749,14 @@ local function mqtt_connect(self)
 
     self.wait_conack:set(3)
 
-    return send_pkt(self, pkt)
+    local ok, err = send_pkt(self, pkt)
+    if not ok then
+        self.wait_conack:cancel()
+        sock:close()
+        self.sock = nil
+    end
+
+    return ok, err
 end
 
 --- MQTT client object.
