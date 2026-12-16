@@ -328,7 +328,8 @@ local function do_http_request(self, method, path, headers, body, opts)
         close_body_to_file = true
     end
 
-    if headers['transfer-encoding'] == 'chunked' then
+    local encoding = headers['transfer-encoding']
+    if encoding and encoding:lower() == 'chunked' then
         ok, err = receive_chunked_body(resp, sock, timeout, body_to_file)
     elseif headers['content-length'] then
         local content_length = tonumber(headers['content-length'])

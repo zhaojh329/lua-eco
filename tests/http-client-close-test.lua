@@ -193,10 +193,10 @@ do
     end)
 end
 
-do
+for _, encoding in ipairs({ 'chunked', 'Chunked', 'CHUNKED' }) do
     local sock = make_socket({
         { 'HTTP/1.1 200 OK' },
-        { 'Transfer-Encoding: chunked' },
+        { 'Transfer-Encoding: ' .. encoding },
         { '' },
         { '5' },
         { 'hello' },
@@ -218,6 +218,7 @@ do
         })
 
         assert(resp, err)
+        assert(resp.headers['transfer-encoding'] == encoding)
         assert(resp.body == nil)
         assert(#chunks == 2)
         assert(table.concat(chunks) == 'hello world')
