@@ -231,6 +231,23 @@ do
     end)
 end
 
+-- /dev/full fails on write, or on close for data still buffered by stdio.
+local block = string.rep('x', 4096)
+for _, reads in ipairs({
+    { { 'Content-Length: 1' }, { '' }, { 'x' } },
+    { { 'Content-Length: 8192' }, { '' }, { block }, { block } },
+    { { 'Transfer-Encoding: chunked' }, { '' }, { '2000' }, { block .. block }, { '' }, { '0' }, { '' } },
+    { { '' }, { block }, { block }, { false, 'closed' } }
+}) do
+    table.insert(reads, 1, { 'HTTP/1.1 200 OK' })
+    local sock = make_socket(reads)
+    with_http_client(make_socket_module(sock), function(http)
+        local resp, err = http.get('http://127.0.0.1/file', { body_to_file = '/dev/full' })
+        assert(resp == nil and err:find('write body fail:', 1, true), tostring(err))
+        assert(sock.closed)
+    end)
+end
+
 -- No reads are allowed after the response headers, even on a persistent connection.
 for _, code in ipairs({ 204, 304 }) do
     local reads = { { 'HTTP/1.1 ' .. code .. ' No Body' } }

@@ -141,9 +141,10 @@ end
 local function write_body_chunk(body_to_file, data)
     if type(body_to_file) == 'function' then
         body_to_file(data)
-    else
-        body_to_file:write(data)
+        return true
     end
+
+    return body_to_file:write(data)
 end
 
 local function receive_body_until_closed(resp, sock, timeout, body_to_file)
@@ -160,7 +161,10 @@ local function receive_body_until_closed(resp, sock, timeout, body_to_file)
         end
 
         if body_to_file then
-            write_body_chunk(body_to_file, data)
+            local ok, err = write_body_chunk(body_to_file, data)
+            if not ok then
+                return false, 'write body fail: ' .. err
+            end
         else
             body[#body+1] = data
         end
@@ -185,7 +189,10 @@ local function receive_body(resp, sock, timeout, length, body_to_file)
         length = length - #data
 
         if body_to_file then
-            write_body_chunk(body_to_file, data)
+            local ok, err = write_body_chunk(body_to_file, data)
+            if not ok then
+                return false, 'write body fail: ' .. err
+            end
         else
             body[#body+1] = data
         end
@@ -245,7 +252,10 @@ local function receive_chunked_body(resp, sock, timeout, body_to_file)
         end
 
         if body_to_file then
-            write_body_chunk(body_to_file, data)
+            local ok, err = write_body_chunk(body_to_file, data)
+            if not ok then
+                return false, 'write body fail: ' .. err
+            end
         else
             body[#body + 1] = data
         end
@@ -328,7 +338,10 @@ local function do_http_request(self, method, path, headers, body, opts)
     end
 
     if close_body_to_file then
-        body_to_file:close()
+        local closed, close_err = body_to_file:close()
+        if ok and not closed then
+            return nil, 'write body fail: ' .. close_err
+        end
     end
 
     if not ok then
