@@ -454,10 +454,9 @@ function methods:request(method, url, body, opts)
         port = scheme_info.default_port
     end
 
-    if port ~= 80 and port ~= 443 then
-        headers['host'] = host .. ':' .. port
-    else
-        headers['host'] = host
+    headers['host'] = host:find(':', 1, true) and '[' .. host .. ']' or host
+    if port ~= scheme_info.default_port then
+        headers['host'] = headers['host'] .. ':' .. port
     end
 
     if scheme == 'http' or scheme == 'https' then

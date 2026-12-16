@@ -16,6 +16,7 @@ local function with_http_client(fake_socket, fn)
     local names = {
         'eco.http.client',
         'eco.socket',
+        'eco.ssl',
         'eco.file'
     }
     local saved = {}
@@ -29,6 +30,7 @@ local function with_http_client(fake_socket, fn)
     end
 
     package.loaded['eco.socket'] = fake_socket
+    package.loaded['eco.ssl'] = { connect = fake_socket.connect_tcp }
     package.loaded['eco.file'] = {}
     package.loaded['eco.http.client'] = nil
 
@@ -90,6 +92,23 @@ local function make_socket_module(sock)
             return sock
         end
     }
+end
+
+for _, target in ipairs({
+    { 'http://[::1]/', '[::1]' },
+    { 'http://[::1]:8080/', '[::1]:8080' },
+    { 'http://127.0.0.1:443/', '127.0.0.1:443' },
+    { 'https://[::1]:80/', '[::1]:80' },
+    { 'https://[::1]:443/', '[::1]' },
+    { 'ws://[::1]:443/', '[::1]:443' },
+    { 'wss://[::1]:80/', '[::1]:80' }
+}) do
+    local sock = make_socket({ { 'HTTP/1.1 204 No Content' }, { '' } })
+
+    with_http_client(make_socket_module(sock), function(http)
+        assert(http.get(target[1]))
+        assert(sock.sent[1]:match('\r\nHost: ([^\r\n]+)') == target[2], sock.sent[1])
+    end)
 end
 
 do
