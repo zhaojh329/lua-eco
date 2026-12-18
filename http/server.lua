@@ -1235,7 +1235,13 @@ function M.listen(ipaddr, port, options, handler)
     if options.cert and options.key then
         local ssl = require 'eco.ssl'
         options.ssl = true
-        sock, err = ssl.listen(ipaddr, port, options)
+        local tls_options = {}
+        for name, value in pairs(options) do
+            if name ~= 'insecure' then
+                tls_options[name] = value
+            end
+        end
+        sock, err = ssl.listen(ipaddr, port, tls_options)
     else
         sock, err = socket.listen_tcp(ipaddr, port, options)
     end

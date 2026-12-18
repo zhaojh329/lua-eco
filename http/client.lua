@@ -10,8 +10,8 @@
 -- - `http`, `https`
 -- - `ws`, `wss` (HTTP upgrade handshake only)
 --
--- For `https`/`wss`, this module uses @{eco.ssl.connect} internally and sets
--- `opts.server_name` to the URL host for SNI.
+-- For `https`/`wss`, this module uses @{eco.ssl.connect} internally with
+-- the URL host as the TLS server identity and SNI name.
 --
 -- @module eco.http.client
 
@@ -511,12 +511,22 @@ function methods:request(method, url, body, opts)
     end
 
     local sock
+    local tls_options
+
+    if scheme_info.use_ssl then
+        tls_options = {}
+        for name, value in pairs(opts) do
+            if name ~= 'insecure' then
+                tls_options[name] = value
+            end
+        end
+        tls_options.server_name = host
+    end
 
     for _, address in ipairs(addresses) do
         if scheme_info.use_ssl then
             local ssl = require 'eco.ssl'
-            opts.server_name = host
-            sock, err = ssl.connect(address, port, opts)
+            sock, err = ssl.connect(address, port, tls_options)
         else
             sock, err = socket.connect_tcp(address, port, opts)
         end
@@ -572,7 +582,7 @@ end
 -- - `mark` (number) SO_MARK for sockets.
 -- - `device` (string) SO_BINDTODEVICE for sockets.
 -- - `nameservers` (table) DNS servers (see @{eco.dns.query}).
--- - TLS: `ca`, `cert`, `key`, `insecure` (passed to @{eco.ssl.connect}).
+-- - TLS: `ca`, `cert`, `key` (passed to @{eco.ssl.connect}).
 --
 -- @function request
 -- @tparam string method HTTP method, e.g. `"GET"`, `"POST"`.

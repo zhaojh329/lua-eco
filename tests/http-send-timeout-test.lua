@@ -1,5 +1,8 @@
 #!/usr/bin/env eco
 
+-- For HTTPS, generate a fresh certificate as in ssl-validation-test.lua and run:
+-- eco http-send-timeout-test.lua /tmp/eco-validation.crt /tmp/eco-validation.key
+
 local http = require 'eco.http.client'
 local socket = require 'eco.socket'
 local time = require 'eco.time'
@@ -9,6 +12,7 @@ local has_ssl, ssl = pcall(require, 'eco.ssl')
 local schemes = { 'http' }
 
 if has_ssl then
+    assert(arg[1] and arg[2], 'HTTPS tests require certificate and private key paths')
     schemes[#schemes + 1] = 'https'
 else
     print('skip HTTPS send timeout tests: ' .. tostring(ssl))
@@ -43,9 +47,8 @@ for _, scheme in ipairs(schemes) do
 
             if scheme == 'https' then
                 server, err = ssl.listen('127.0.0.1', 0, {
-                    cert = 'cert.pem',
-                    key = 'key.pem',
-                    insecure = true
+                    cert = arg[1],
+                    key = arg[2]
                 })
             else
                 server, err = socket.listen_tcp('127.0.0.1', 0)
@@ -70,7 +73,7 @@ for _, scheme in ipairs(schemes) do
             resp, err = http.request('POST', scheme .. '://127.0.0.1:' .. addr.port .. '/', case.body, {
                 timeout = 0.05,
                 headers = case.headers,
-                insecure = true
+                ca = arg[1]
             })
 
             assert(resp == nil and err == case.err,

@@ -104,8 +104,6 @@ local function check_option(name, value)
         assert(value == nil or type(value) == 'string', 'expecting cert to be a string')
     elseif name == 'key' then
         assert(value == nil or type(value) == 'string', 'expecting key to be a string')
-    elseif name == 'insecure' then
-        assert(value == nil or type(value) == 'boolean', 'expecting insecure to be a boolean')
     elseif name == 'mark' then
         assert(value == nil or math.type(value) == 'integer', 'expecting mark to be an integer')
     elseif name == 'device' then
@@ -650,7 +648,9 @@ local function connect_broker(opts)
         connect = require('eco.ssl').connect
         options = {}
         for name, value in pairs(opts) do
-            options[name] = value
+            if name ~= 'insecure' then
+                options[name] = value
+            end
         end
         -- Keep an absolute DNS name for lookup, but omit the root dot in TLS.
         options.server_name = (opts.server_name or host):gsub('%.$', '')
@@ -1073,7 +1073,6 @@ local metatable = {
 -- @tparam[opt] string opts.ca CA certificate path for TLS.
 -- @tparam[opt] string opts.cert Client certificate path for TLS.
 -- @tparam[opt] string opts.key Client private key path for TLS.
--- @tparam[opt=false] boolean opts.insecure Disable TLS certificate verification.
 -- @tparam[opt] int opts.mark Set `SO_MARK` on the socket.
 -- @tparam[opt] string opts.device Set `SO_BINDTODEVICE` on the socket.
 -- @tparam[opt] string opts.id Client id. Randomly generated if absent.
